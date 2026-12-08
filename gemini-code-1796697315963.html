@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台南400在地文化學習大富翁</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans TC', sans-serif;
+      user-select: none;
+    }
+    body {
+      background: radial-gradient(circle at top, #FFFBEB 0%, #FEF3C7 55%, #FDE68A 100%);
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    /* 6x6 環狀大富翁棋盤 */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      max-width: 820px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+    }
+    .tile {
+      position: relative;
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 3px solid #E5E7EB;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .tile:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.14);
+      z-index: 10;
+    }
+    .tile.active-tile {
+      border-color: #F59E0B !important;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.45), 0 8px 16px rgba(0,0,0,0.18);
+      transform: scale(1.04);
+      z-index: 20;
+    }
+    .tile.target-hint-tile {
+      animation: pulseTarget 1.6s infinite;
+    }
+    @keyframes pulseTarget {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+    }
+    .center-hub {
+      grid-column: 2 / 6;
+      grid-row: 2 / 6;
+      border-radius: 24px;
+      background: linear-gradient(145deg, #FFFFFF 0%, #FFF7ED 100%);
+      border: 4px solid #FDBA74;
+      box-shadow: inset 0 2px 12px rgba(251, 146, 60, 0.15), 0 8px 20px rgba(180, 83, 9, 0.12);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    /* 棋子跳動動畫 */
+    .player-token {
+      position: absolute;
+      bottom: 4px;
+      right: 4px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #EF4444, #F97316);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      z-index: 30;
+      animation: bounceToken 0.9s infinite alternate ease-in-out;
+    }
+    @keyframes bounceToken {
+      from { transform: translateY(0px) scale(1); }
+      to { transform: translateY(-5px) scale(1.08); }
+    }
+    /* 骰子搖晃動畫 */
+    .dice-rolling {
+      animation: shakeDice 0.45s infinite linear;
+    }
+    @keyframes shakeDice {
+      0% { transform: rotate(0deg) scale(1.1); }
+      25% { transform: rotate(-18deg) scale(1.15); }
+      50% { transform: rotate(0deg) scale(1.1); }
+      75% { transform: rotate(18deg) scale(1.15); }
+      100% { transform: rotate(0deg) scale(1.1); }
+    }
+    /* 鳳凰小導遊說話波紋 */
+    .speaking-ring {
+      animation: speakRipple 1.2s infinite ease-out;
+    }
+    @keyframes speakRipple {
+      0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.6); }
+      100% { box-shadow: 0 0 0 12px rgba(249, 115, 22, 0); }
+    }
+    /* 彩帶畫布 */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+    @media (max-width: 640px) {
+      .board-grid {
+        gap: 3px;
+      }
+      .tile {
+        border-radius: 8px;
+        border-width: 2px;
+        padding: 2px;
+      }
+      .center-hub {
+        padding: 8px;
+        border-radius: 14px;
+      }
+      .player-token {
+        width: 24px;
+        height: 24px;
+        font-size: 13px;
+        border-width: 2px;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-8">
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- 頂部狀態列 -->
+  <header class="max-w-5xl mx-auto px-3 pt-3 pb-2">
+    <div class="bg-white/95 backdrop-blur rounded-2xl shadow-md border-2 border-amber-300 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="text-3xl">🏯</span>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black text-amber-900 tracking-wide">台南400在地文化學習大富翁</h1>
+          <p class="text-xs text-amber-700 font-medium">台灣原鄉・文化首都｜集滿 <span class="font-bold text-red-600">5大主題文化徽章</span> 成為府城小達人！</p>
+        </div>
+      </div>
+
+      <!-- 積分與語音開關 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="bg-amber-100 border border-amber-300 px-3 py-1 rounded-xl flex items-center gap-1.5">
+          <span class="text-base">⭐</span>
+          <span class="text-xs font-bold text-amber-800">文化積分</span>
+          <span id="score-display" class="text-base font-black text-amber-950">0</span>
+        </div>
+
+        <button id="voice-toggle-btn" onclick="toggleVoice()" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition cursor-pointer">
+          <span id="voice-icon">🔊</span>
+          <span id="voice-text">語音導覽：開</span>
+        </button>
+
+        <button onclick="openGuideModal()" class="bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs sm:text-sm font-bold px-2.5 py-1.5 rounded-xl border border-sky-300 transition cursor-pointer">
+          📖 玩法說明
+        </button>
+      </div>
+    </div>
+
+    <!-- 五大主題徽章蒐集進度條 -->
+    <div class="mt-2 bg-white/90 rounded-2xl border-2 border-amber-200 px-3 py-2 shadow-sm">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-xs font-extrabold text-slate-700 flex items-center gap-1">
+          <span>🏅 通關任務：集齊 5 大文化主題徽章</span>
+          <span id="badge-count-text" class="text-red-600 font-black">(0 / 5)</span>
+        </span>
+        <span class="text-[11px] text-slate-500 hidden sm:inline">點擊棋盤任一格子可預覽文化小百科</span>
+      </div>
+      <div id="badges-bar" class="grid grid-cols-5 gap-1.5 sm:gap-2"></div>
+    </div>
+  </header>
+
+  <!-- 主遊戲區：6x6 大富翁棋盤 -->
+  <main class="max-w-5xl mx-auto px-2 sm:px-4 mt-1">
+    <div id="board" class="board-grid">
+      <!-- 20 個環狀格子由 JS 動態生成，中央為控制與提示中樞 -->
+      <div class="center-hub">
+        <!-- 府城小鳳凰語音導遊與動態通關提示框 -->
+        <div class="bg-gradient-to-r from-orange-50 to-amber-50 border-2 border-orange-200 rounded-xl p-2 sm:p-3 flex items-start gap-2.5 shadow-sm">
+          <div id="mascot-avatar" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-orange-400 to-red-500 text-white flex items-center justify-center text-2xl sm:text-3xl shrink-0 shadow border-2 border-white">
+            🐦
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs sm:text-sm font-black text-orange-800">府城小鳳凰・通關小幫手</span>
+              <button onclick="repeatCurrentHint()" class="text-[11px] bg-orange-200/80 hover:bg-orange-300 text-orange-900 font-bold px-2 py-0.5 rounded-full transition cursor-pointer shrink-0">
+                🔊 再聽一次
+              </button>
+            </div>
+            <p id="guide-message" class="text-xs sm:text-sm text-slate-700 font-medium mt-0.5 leading-snug line-clamp-3">
+              歡迎來到台南400大富翁！點擊下方「擲骰子出發」，答對景點文化題就能收集五大主題徽章喔！
+            </p>
+          </div>
+        </div>
+
+        <!-- 中央動態通關目標雷達 -->
+        <div id="mission-radar" class="my-auto bg-white/90 border border-dashed border-amber-400 rounded-xl p-2 sm:p-2.5 text-center">
+          <div class="text-[11px] sm:text-xs font-bold text-amber-700">🧭 智慧通關指引</div>
+          <div id="radar-text" class="text-xs sm:text-sm font-extrabold text-slate-800 mt-0.5">
+            目標：前往任一「尚未獲得徽章」的主題景點挑戰吧！
+          </div>
+          <div class="mt-1.5 flex justify-center gap-2 text-[11px] text-slate-500">
+            <span>🌸 市花：蝴蝶蘭</span>
+            <span>•</span>
+            <span>🌳 市樹：鳳凰樹</span>
+          </div>
+        </div>
+
+        <!-- 骰子與行動按鈕區 -->
+        <div class="flex items-center justify-center gap-3 sm:gap-5 pt-1">
+          <div id="dice-box" class="w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-2xl border-4 border-amber-400 shadow-md flex items-center justify-center text-3xl sm:text-4xl font-black text-red-600">
+            🎲
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <button id="roll-btn" onclick="rollDice()" class="bg-gradient-to-r from-red-500 via-orange-500 to-amber-500 hover:from-red-600 hover:to-amber-600 active:scale-95 text-white font-black text-sm sm:text-lg px-5 sm:px-7 py-2.5 sm:py-3 rounded-2xl shadow-lg border-b-4 border-red-700 transition cursor-pointer">
+              🎲 擲骰子出發！
+            </button>
+            <div class="text-center text-[11px] font-bold text-slate-600">
+              目前位置：<span id="current-pos-name" class="text-orange-700">台南400起點站</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 文化景點學習與互動問答彈窗 -->
+  <div id="quiz-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center p-3 z-50">
+    <div class="bg-white rounded-3xl max-w-lg w-full border-4 border-amber-400 shadow-2xl overflow-hidden animate-[fadeIn_0.25s_ease]">
+      <!-- 彈窗頂部主題橫幅 -->
+      <div id="modal-header-bg" class="bg-amber-500 text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="modal-emoji" class="text-3xl">🏰</span>
+          <div>
+            <span id="modal-category" class="text-[11px] font-bold uppercase tracking-wider bg-black/20 px-2 py-0.5 rounded-full">台南400古蹟</span>
+            <h2 id="modal-title" class="text-lg sm:text-xl font-black mt-0.5">安平古堡（熱蘭遮城）</h2>
+          </div>
+        </div>
+        <button onclick="speakModalContent()" class="bg-white/25 hover:bg-white/40 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition cursor-pointer">
+          <span>🔊</span>
+          <span>朗讀題目</span>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
+        <!-- 文化小故事卡片 -->
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3">
+          <div class="text-xs font-extrabold text-amber-800 mb-1 flex items-center gap-1">
+            <span>📜</span>
+            <span>府城文化小百科</span>
+          </div>
+          <p id="modal-story" class="text-sm text-slate-700 leading-relaxed font-medium"></p>
+        </div>
+
+        <!-- 互動問答區（一般景點題） -->
+        <div id="quiz-section" class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">
+              🎯 挑戰任務：答對即可獲得該主題徽章！
+            </span>
+            <button id="hint-btn" onclick="showStepHint()" class="text-xs font-bold bg-yellow-300 hover:bg-yellow-400 text-yellow-950 px-3 py-1 rounded-full shadow-xs transition cursor-pointer">
+              💡 求救小提示
+            </button>
+          </div>
+
+          <!-- 漸進式通關提示框 -->
+          <div id="step-hint-box" class="hidden bg-yellow-50 border-l-4 border-yellow-400 p-2.5 rounded-r-xl text-xs sm:text-sm text-yellow-900 font-bold">
+          </div>
+
+          <p id="modal-question" class="text-base font-black text-slate-900"></p>
+
+          <div id="modal-options" class="grid grid-cols-1 gap-2"></div>
+        </div>
+
+        <!-- 特殊事件 / 預覽模式區 -->
+        <div id="event-section" class="hidden space-y-3 text-center">
+          <div id="event-result-text" class="text-base font-bold text-slate-800 bg-emerald-50 border border-emerald-200 p-3 rounded-2xl"></div>
+        </div>
+
+        <!-- 答題回饋與關閉按鈕 -->
+        <div id="feedback-box" class="hidden rounded-2xl p-3 text-sm font-bold"></div>
+
+        <div class="flex justify-end pt-1">
+          <button id="modal-close-btn" onclick="closeModal()" class="hidden bg-slate-800 hover:bg-slate-900 text-white font-bold px-6 py-2.5 rounded-xl shadow transition cursor-pointer">
+            繼續冒險 ➡️
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通關勝利證書彈窗 -->
+  <div id="victory-modal" class="fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-gradient-to-b from-amber-50 via-white to-amber-100 rounded-3xl max-w-md w-full border-4 border-amber-400 shadow-2xl p-6 text-center space-y-4">
+      <div class="text-5xl">🏆🎉👑</div>
+      <h2 class="text-2xl font-black text-amber-900">恭喜通關！府城小小文化達人</h2>
+      <p class="text-sm text-slate-700 font-medium leading-relaxed">
+        你已經成功走遍台南400歷史古蹟、成大校園、四大月老廟、節氣慶典與台江生態，集齊了全部 5 大主題文化徽章！
+      </p>
+
+      <div class="bg-white border-2 border-amber-300 rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-bold text-amber-700">輸入你的名字，領取專屬榮譽證書：</div>
+        <input id="player-name-input" type="text" placeholder="例如：府城小勇士" maxlength="12" class="w-full text-center font-bold text-base border-2 border-amber-200 focus:border-amber-500 rounded-xl px-3 py-1.5 outline-none" />
+        <div class="text-sm font-black text-red-600">最終文化總積分：<span id="final-score">0</span> 分</div>
+      </div>
+
+      <div class="flex gap-2 justify-center pt-1">
+        <button onclick="closeVictoryModal()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer">
+          繼續自由探索
+        </button>
+        <button onclick="resetGame()" class="bg-red-500 hover:bg-red-600 text-white font-bold px-4 py-2.5 rounded-xl shadow cursor-pointer">
+          🔄 重新玩一局
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 玩法說明彈窗 -->
+  <div id="guide-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-md w-full border-4 border-sky-400 p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-sky-900">📖 台南400大富翁・玩法說明</h3>
+        <button onclick="closeGuideModal()" class="text-slate-400 hover:text-slate-700 font-black text-xl cursor-pointer">✕</button>
+      </div>
+      <ul class="text-sm text-slate-700 space-y-2 font-medium list-disc pl-5">
+        <li><strong>擲骰前進：</strong>點擊中央「擲骰子出發」，小棋子會沿著台南 20 個文化景點前進。</li>
+        <li><strong>語音小導遊：</strong>「府城小鳳凰」會自動朗讀景點故事與題目，隨時給你過關提示！</li>
+        <li><strong>答題集徽章：</strong>共有 <strong>5 大文化主題</strong>（台南400古蹟、成大登大人、人文信仰、節氣慶典、生態台南），每個主題只要答對一題就能點亮該主題徽章！</li>
+        <li><strong>求救提示：</strong>遇到不會的題目別擔心，按下「💡 求救小提示」就能獲得線索喔！</li>
+      </ul>
+      <div class="text-right pt-2">
+        <button onclick="closeGuideModal()" class="bg-sky-500 hover:bg-sky-600 text-white font-bold px-5 py-2 rounded-xl cursor-pointer">我知道了！</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 五大主題定義
+    const THEMES = {
+      history: { id: 'history', name: '台南400古蹟', icon: '🏰', color: 'bg-rose-500', border: 'border-rose-400', lightBg: 'bg-rose-50', text: 'text-rose-800' },
+      ncku:    { id: 'ncku',    name: '成大登大人',   icon: '🌳', color: 'bg-emerald-600', border: 'border-emerald-400', lightBg: 'bg-emerald-50', text: 'text-emerald-800' },
+      culture: { id: 'culture', name: '人文與信仰',   icon: '🏮', color: 'bg-purple-600', border: 'border-purple-400', lightBg: 'bg-purple-50', text: 'text-purple-800' },
+      festival:{ id: 'festival',name: '節氣與慶典',   icon: '🐉', color: 'bg-amber-500', border: 'border-amber-400', lightBg: 'bg-amber-50', text: 'text-amber-800' },
+      ecology: { id: 'ecology', name: '生態台南',     icon: '🦩', color: 'bg-sky-600', border: 'border-sky-400', lightBg: 'bg-sky-50', text: 'text-sky-800' }
+    };
+
+    // 20 個棋盤格子資料（嚴格依據文件內容設計，順時針排列於 6x6 外圈）
+    // 位置座標 (row 1..6, col 1..6)
+    const BOARD_TILES = [
+      // 上排左到右 (0..5)
+      {
+        index: 0, row: 1, col: 1, type: 'start',
+        name: '台南400起點', shortName: '台南400起點', emoji: '🚩',
+        story: '1624年荷蘭東印度公司來到台南建立熱蘭遮城，台南正式躍上國際舞台！每次經過或回到起點，都能獲得 50 分府城祝福積分！',
+        eventText: '歡迎回到「台灣原鄉・文化首都」起點！獲得 50 分文化祝福積分！'
+      },
+      {
+        index: 1, row: 1, col: 2, type: 'quiz', theme: 'history',
+        name: '安平古堡', shortName: '安平古堡', emoji: '🏰',
+        story: '安平古堡原名「熱蘭遮城」，早期漢人稱荷蘭人為紅毛，所以又叫「紅毛城」，是台灣本島最古老的城堡！旁邊的延平街則是「台灣第一街」。',
+        question: '安平古堡在1624年荷蘭時代建立時，原本的名字叫什麼城？',
+        options: ['熱蘭遮城', '紫禁城', '鳳凰城'],
+        answer: 0,
+        hints: ['提示1：這個名字有三個字，開頭是「熱」喔！', '提示2：答案是「熱蘭遮城」，旁邊還有台灣第一街延平街！']
+      },
+      {
+        index: 2, row: 1, col: 3, type: 'quiz', theme: 'history',
+        name: '赤崁樓', shortName: '赤崁樓', emoji: '🐢',
+        story: '赤崁樓原為荷蘭人興建的「普羅民遮城」。樓前有一字排開的「御龜碑」，石碑下方像烏龜的神獸石座叫做「贔屭（ㄅㄧˋ ㄒㄧˋ）」，是清乾隆皇帝特賜的喔！',
+        question: '赤崁樓前方扛著御龜碑、長得像烏龜的神獸石座叫什麼名字？',
+        options: ['招財貓', '贔屭（ㄅㄧˋ ㄒㄧˋ）', '劍獅'],
+        answer: 1,
+        hints: ['提示1：它是龍生九子之一，最喜歡背重物，讀音是「ㄅㄧˋ ㄒㄧˋ」！', '提示2：就在第二個選項「贔屭」喔！']
+      },
+      {
+        index: 3, row: 1, col: 4, type: 'quiz', theme: 'history',
+        name: '林百貨', shortName: '林百貨', emoji: '🏬',
+        story: '1932年開幕的林百貨，俗稱「五棧樓仔」，是南台灣第一家百貨公司，也是台南第一棟有電梯的建築，頂樓還保留了昭和時期的神社遺跡！',
+        question: '台南老一輩的人都把「林百貨」親切地稱為什麼？',
+        options: ['五棧樓仔', '一百層樓', '玻璃屋'],
+        answer: 0,
+        hints: ['提示1：因為它總共有五層樓高，台語叫做「五棧⋯⋯」', '提示2：答案是「五棧樓仔」，裡面還有超復古的指針式電梯！']
+      },
+      {
+        index: 4, row: 1, col: 5, type: 'quiz', theme: 'history',
+        name: '文學館與南美館', shortName: '文學與美術館', emoji: '🏛️',
+        story: '國立台灣文學館前身是日本時代的「台南州廳」，是我國第一座國家級文學博物館；旁邊的台南市美術館一館則是由原「台南警察署」改建而成！',
+        question: '國立台灣文學館在日本時代原本是什麼重要建築？',
+        options: ['台南州廳', '台南火車站', '糖廠倉庫'],
+        answer: 0,
+        hints: ['提示1：它是日本時代台南最高行政機關的辦公廳舍。', '提示2：答案是「台南州廳」，擁有美麗的巴洛克式建築風格！']
+      },
+      {
+        index: 5, row: 1, col: 6, type: 'chance',
+        name: '府城圓環迷宮', shortName: '府城圓環', emoji: '🔄',
+        story: '走在台南市區會發現許多圓環，這是日本時代都市規劃的特色，不僅改善交通，也讓城市景觀更開闊！',
+        eventText: '你在台南圓環順暢轉彎，發現隱藏版老街美食！額外獲得 40 分文化積分！'
+      },
+
+      // 右排上到下 (6..9)
+      {
+        index: 6, row: 2, col: 6, type: 'quiz', theme: 'ncku',
+        name: '成大榕園', shortName: '成大榕園', emoji: '🌳',
+        story: '成功大學光復校區的「榕園」有一棵超過百歲的鹿兒島原生種老榕樹，是1923年日本裕仁皇太子親手種下的，也是國泰集團的企業大樹商標喔！',
+        question: '成大榕園裡那棵超過百歲的老榕樹，是哪一個企業的商標？',
+        options: ['國泰集團', '台積電', '統一獅'],
+        answer: 0,
+        hints: ['提示1：這家企業的標誌就是一棵綠油油的大樹！', '提示2：答案是「國泰集團」，他們每年還會固定提供維護經費照顧老榕樹！']
+      },
+      {
+        index: 7, row: 3, col: 6, type: 'quiz', theme: 'ncku',
+        name: '朱銘《飛撲》銅像', shortName: '飛撲二一門', emoji: '🏃',
+        story: '成大光復校區有雕塑大師朱銘的作品《飛撲》，兩位運動員飛撲形成的拱門有個趣味都市傳說，叫做「二一門」，聽說大學生從中間走過去會被當掉科目喔！',
+        question: '成大朱銘《飛撲》銅像在學生之間流傳什麼有趣的都市傳說別名？',
+        options: ['二一門', '任意門', '凱旋門'],
+        answer: 0,
+        hints: ['提示1：大學生如果有一半以上學分不及格就叫做「二一」⋯⋯', '提示2：別名叫做「二一門」，不過小學生走過去完全沒問題喔！']
+      },
+      {
+        index: 8, row: 4, col: 6, type: 'quiz', theme: 'ncku',
+        name: '成大商圈與夜市', shortName: '甜甜美食圈', emoji: '🍧',
+        story: '台南過去盛產甘蔗與糖，因此料理口味偏甜！成大周邊美食雲集，台南人去夜市的經典口訣更是「大大武花大武花」（大東、武聖、花園夜市輪流開）！',
+        question: '台南料理口味為什麼普遍偏甜？',
+        options: ['過去盛產甘蔗與糖', '因為海水是甜的', '因為沒有賣鹽巴'],
+        answer: 0,
+        hints: ['提示1：台南以前種了很多可以製糖的農作物！', '提示2：答案是「過去盛產甘蔗與糖」，糖業發達讓料理加糖成為特色！']
+      },
+      {
+        index: 9, row: 5, col: 6, type: 'chance',
+        name: '大大武花夜市', shortName: '逛夜市補給', emoji: '🍢',
+        story: '星期一二五去大東夜市、三六去武聖夜市、四六日去花園夜市，跟著「大大武花大武花」口訣天天都有美食吃！',
+        eventText: '你在夜市吃到超好吃的蝦餅與椪糖，體力滿滿！獲得 40 分文化積分！'
+      },
+
+      // 下排右到左 (10..15)
+      {
+        index: 10, row: 6, col: 6, type: 'quiz', theme: 'culture',
+        name: '台南四大月老廟', shortName: '四大月老廟', emoji: '💘',
+        story: '台南有著名的四大月老廟：大天后宮「緣粉月老」求穩定、祀典武廟「拐杖月老」斬孽緣、大觀音亭「闊嘴月老」求姻緣、重慶寺「醋矸月老」求復合。現在連粉絲搶演唱會門票前都會去拜月老呢！',
+        question: '台南四大月老廟中，哪一位月老專門用拐杖幫忙「斬孽緣」？',
+        options: ['祀典武廟－拐杖月老', '大天后宮－緣粉月老', '重慶寺－醋矸月老'],
+        answer: 0,
+        hints: ['提示1：祂手持一根拐杖，就在主祀關帝爺的祀典武廟裡！', '提示2：答案是「祀典武廟－拐杖月老」！']
+      },
+      {
+        index: 11, row: 6, col: 5, type: 'quiz', theme: 'culture',
+        name: '奇美博物館', shortName: '奇美博物館', emoji: '🎻',
+        story: '外觀像歐洲皇宮的奇美博物館，是由台南在地企業家、奇美實業創辦人「許文龍」先生捐贈成立的，館內收藏了豐富的西洋藝術品與世界名琴！',
+        question: '奇美博物館是由哪一位台南在地企業家捐贈成立的？',
+        options: ['許文龍先生', '鄭成功', '沈葆楨'],
+        answer: 0,
+        hints: ['提示1：他是奇美實業的創辦人，非常熱愛小提琴與藝術！', '提示2：答案是「許文龍先生」！']
+      },
+      {
+        index: 12, row: 6, col: 4, type: 'quiz', theme: 'culture',
+        name: '麻豆代天府', shortName: '麻豆代天府', emoji: '🐲',
+        story: '麻豆代天府除了香火鼎盛，最特別的是廟裡建有巨大的「五彩巨龍」，龍身裡面打造了勸人向善的「天堂與地獄」立體景觀，是許多台南小孩的難忘回憶！',
+        question: '麻豆代天府最著名、勸人行善的特色體驗設施是什麼？',
+        options: ['天堂與地獄', '雲霄飛車', '海底隧道'],
+        answer: 0,
+        hints: ['提示1：走進巨龍肚子裡，會先經過十八層⋯⋯再登上快樂的⋯⋯！', '提示2：答案是「天堂與地獄」！']
+      },
+      {
+        index: 13, row: 6, col: 3, type: 'quiz', theme: 'festival',
+        name: '全台首學・孔廟', shortName: '台南孔廟', emoji: '📜',
+        story: '台南孔廟是「全台首學」！每年國曆9月28日教師節，孔廟都會舉行莊嚴的祭孔大典，由小學生跳傳統的「八佾（ㄧˋ）舞」向至聖先師孔子致敬！',
+        question: '每年9月28日教師節，台南孔廟會舉行什麼傳統舞蹈來祭孔？',
+        options: ['八佾舞', '街舞', '芭蕾舞'],
+        answer: 0,
+        hints: ['提示1：這是一種古代天子規格的禮儀舞蹈，讀音是「ㄅㄚ ㄧˋ ㄨˇ」。', '提示2：答案是「八佾舞」！']
+      },
+      {
+        index: 14, row: 6, col: 2, type: 'quiz', theme: 'festival',
+        name: '節氣與台南美食', shortName: '節氣美食', emoji: '🥟',
+        story: '台南人非常重視節氣飲食：春天元宵吃湯圓、清明吃「潤餅」；夏天端午划龍舟吃「粽子」；秋天中秋烤肉吃文旦；冬天則要吃羊肉爐、薑母鴨溫補！',
+        question: '在台南的傳統節氣習俗中，春天「清明節」祭祖時通常會吃什麼？',
+        options: ['潤餅', '月餅', '湯圓'],
+        answer: 0,
+        hints: ['提示1：用薄薄的餅皮包入高麗菜、豆干、蛋絲和花生糖粉捲起來吃！', '提示2：答案是「潤餅」！']
+      },
+      {
+        index: 15, row: 6, col: 1, type: 'chance',
+        name: '做16歲成年禮', shortName: '16歲成年禮', emoji: '🎓',
+        story: '每年農曆七夕（國曆7-8月），台南青少年會參加傳統「做16歲成年禮」，鑽過七娘媽亭，代表長大成人、要學會負責任囉！',
+        eventText: '你勇敢完成台南傳統「做16歲成年禮」挑戰！智慧升級，獲得 50 分！'
+      },
+
+      // 左排下到上 (16..19)
+      {
+        index: 16, row: 5, col: 1, type: 'quiz', theme: 'festival',
+        name: '後壁無米樂', shortName: '後壁無米樂', emoji: '🌾',
+        story: '台南後壁是台灣著名的冠軍米之鄉！早期農民收割稻米時會一起享用豐盛的「割稻飯」，而紅藍綠條紋相間的「茄芷（ㄍㄚ ㄐㄧ）袋」更是超時尚的台灣LV提袋！',
+        question: '台南後壁農村最具代表性的紅藍綠條紋傳統提袋叫做什麼？',
+        options: ['茄芷袋', '塑膠袋', '公事包'],
+        answer: 0,
+        hints: ['提示1：台語讀音叫做「ㄍㄚ ㄐㄧ ㄉㄟˇ」，現在是超受歡迎的文創伴手禮！', '提示2：答案是「茄芷袋」！']
+      },
+      {
+        index: 17, row: 4, col: 1, type: 'quiz', theme: 'ecology',
+        name: '七股黑面琵鷺', shortName: '黑面琵鷺', emoji: '🦩',
+        story: '每年冬天，珍貴的國際保育類候鳥「黑面琵鷺」會飛到台南曾文溪口的七股濕地（台江國家公園）過冬，牠們長得像琵琶的扁平嘴巴超級可愛！',
+        question: '每年冬天會飛到台南七股濕地過冬的珍貴保育類鳥類是誰？',
+        options: ['黑面琵鷺', '企鵝', '鴕鳥'],
+        answer: 0,
+        hints: ['提示1：牠有著黑黑的臉龐，以及像樂器「琵琶」一樣的長嘴巴！', '提示2：答案是「黑面琵鷺」！']
+      },
+      {
+        index: 18, row: 3, col: 1, type: 'quiz', theme: 'ecology',
+        name: '四草綠色隧道', shortName: '四草綠隧', emoji: '🛶',
+        story: '四草大眾廟旁的「四草綠色隧道」，兩旁茂密的紅樹林在河道上方交織成綠色拱頂，搭竹筏穿梭其中就像進入「台灣版亞馬遜河」！',
+        question: '四草綠色隧道兩旁生長著哪一種保護海岸的特殊濕地植物？',
+        options: ['紅樹林', '仙人掌', '楓樹'],
+        answer: 0,
+        hints: ['提示1：這種植物能適應鹹淡水交界，招潮蟹和彈塗魚都住在它下面！', '提示2：答案是「紅樹林」！']
+      },
+      {
+        index: 19, row: 2, col: 1, type: 'quiz', theme: 'ecology',
+        name: '井仔腳瓦盤鹽田', shortName: '瓦盤鹽田', emoji: '🧂',
+        story: '北門「井仔腳瓦盤鹽田」是現存最古老的瓦盤鹽田遺址，人們用破瓦片鋪在鹽田底部，讓曬出來的海鹽更乾淨，黃昏時夕陽映照鹽田更是美不勝收！',
+        question: '井仔腳瓦盤鹽田早期在鹽田底部鋪上碎瓦片的主要目的是什麼？',
+        options: ['讓曬出來的海鹽更乾淨、方便採收', '為了蓋房子', '為了養魚'],
+        answer: 0,
+        hints: ['提示1：如果直接曬在泥土上，鹽巴會沾到泥沙髒髒的喔！', '提示2：答案是「讓曬出來的海鹽更乾淨、方便採收」！']
+      }
+    ];
+
+    // 遊戲狀態
+    let state = {
+      pos: 0,
+      score: 0,
+      earnedBadges: new Set(),
+      completedTiles: new Set(),
+      isMoving: false,
+      voiceEnabled: true,
+      currentTile: null,
+      hintLevel: 0,
+      hasShownVictory: false,
+      lastSpokenText: ''
+    };
+
+    const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+
+    // 初始化渲染
+    function initGame() {
+      renderBadgesBar();
+      renderBoard();
+      updateDynamicRadar();
+    }
+
+    // 渲染五大主題徽章列
+    function renderBadgesBar() {
+      const bar = document.getElementById('badges-bar');
+      bar.innerHTML = '';
+      Object.values(THEMES).forEach(theme => {
+        const earned = state.earnedBadges.has(theme.id);
+        const div = document.createElement('div');
+        div.className = `rounded-xl px-2 py-1.5 border-2 flex items-center justify-center gap-1 transition-all ${
+          earned
+            ? `${theme.color} text-white border-transparent shadow-sm scale-[1.02]`
+            : 'bg-slate-100 text-slate-400 border-slate-200'
+        }`;
+        div.innerHTML = `
+          <span class="text-sm sm:text-base ${earned ? '' : 'grayscale opacity-60'}">${theme.icon}</span>
+          <span class="text-[10px] sm:text-xs font-black truncate">${theme.name}</span>
+          ${earned ? '<span class="text-[10px] bg-white/30 px-1 rounded">✓</span>' : ''}
+        `;
+        bar.appendChild(div);
+      });
+      document.getElementById('badge-count-text').textContent = `(${state.earnedBadges.size} / 5)`;
+    }
+
+    // 渲染 20 個棋盤格子
+    function renderBoard() {
+      const board = document.getElementById('board');
+      // 移除舊格子（保留 center-hub）
+      board.querySelectorAll('.tile').forEach(el => el.remove());
+
+      const nearestTargetIdx = findNearestUncollectedTileIndex();
+
+      BOARD_TILES.forEach(tile => {
+        const el = document.createElement('div');
+        el.id = `tile-${tile.index}`;
+        el.style.gridRow = tile.row;
+        el.style.gridColumn = tile.col;
+
+        let headerColor = 'bg-amber-400 text-amber-950';
+        let borderColor = 'border-amber-300';
+        let badgeTag = '';
+
+        if (tile.type === 'quiz') {
+          const t = THEMES[tile.theme];
+          headerColor = `${t.color} text-white`;
+          borderColor = t.border;
+          const isTileDone = state.completedTiles.has(tile.index);
+          badgeTag = isTileDone
+            ? `<span class="text-[10px] bg-emerald-100 text-emerald-800 font-black px-1 rounded">⭐已挑戰</span>`
+            : `<span class="text-[9px] ${t.lightBg} ${t.text} font-bold px-1 rounded truncate">${t.name}</span>`;
+        } else if (tile.type === 'start') {
+          headerColor = 'bg-red-500 text-white';
+          borderColor = 'border-red-400';
+          badgeTag = `<span class="text-[9px] bg-red-50 text-red-700 font-bold px-1 rounded">起點 +50</span>`;
+        } else {
+          headerColor = 'bg-teal-500 text-white';
+          borderColor = 'border-teal-300';
+          badgeTag = `<span class="text-[9px] bg-teal-50 text-teal-700 font-bold px-1 rounded">驚喜補給</span>`;
+        }
+
+        const isCurrent = state.pos === tile.index;
+        const isTargetHint = tile.index === nearestTargetIdx && state.earnedBadges.size < 5;
+
+        el.className = `tile ${borderColor} ${isCurrent ? 'active-tile' : ''} ${isTargetHint ? 'target-hint-tile' : ''}`;
+        el.onclick = () => previewTile(tile);
+
+        el.innerHTML = `
+          <div class="${headerColor} text-[9px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-center truncate">
+            ${tile.shortName}
+          </div>
+          <div class="text-xl sm:text-3xl text-center my-auto leading-none">${tile.emoji}</div>
+          <div class="flex items-center justify-between gap-0.5">
+            ${badgeTag}
+          </div>
+          ${isCurrent ? `<div class="player-token" title="你的位置">🧒</div>` : ''}
+        `;
+
+        board.appendChild(el);
+      });
+
+      document.getElementById('current-pos-name').textContent = BOARD_TILES[state.pos].name;
+    }
+
+    // 尋找距離玩家最近的「尚未取得徽章主題」景點
+    function findNearestUncollectedTileIndex() {
+      if (state.earnedBadges.size >= 5) return -1;
+      for (let step = 1; step <= 20; step++) {
+        const idx = (state.pos + step) % BOARD_TILES.length;
+        const tile = BOARD_TILES[idx];
+        if (tile.type === 'quiz' && !state.earnedBadges.has(tile.theme)) {
+          return idx;
+        }
+      }
+      return -1;
+    }
+
+    // 更新中央智慧通關指引雷達
+    function updateDynamicRadar() {
+      const radarEl = document.getElementById('radar-text');
+      const remainingThemes = Object.values(THEMES).filter(t => !state.earnedBadges.has(t.id));
+
+      if (remainingThemes.length === 0) {
+        radarEl.innerHTML = `<span class="text-emerald-600">🎉 太厲害了！你已集齊全部 5 大文化徽章，繼續擲骰子刷新最高分吧！</span>`;
+        return;
+      }
+
+      const nearestIdx = findNearestUncollectedTileIndex();
+      if (nearestIdx !== -1) {
+        const targetTile = BOARD_TILES[nearestIdx];
+        const targetTheme = THEMES[targetTile.theme];
+        const stepsAway = (nearestIdx - state.pos + 20) % 20;
+        radarEl.innerHTML = `
+          還差 <span class="text-red-600">${remainingThemes.length}</span> 枚徽章！最近目標：前方 <span class="bg-amber-200 px-1.5 py-0.5 rounded text-amber-950">${stepsAway} 步</span> 的【${targetTile.name}】（${targetTheme.icon}${targetTheme.name}）
+        `;
+      }
+    }
+
+    // 語音朗讀功能 (Web Speech API)
+    function speak(text) {
+      state.lastSpokenText = text;
+      const guideEl = document.getElementById('guide-message');
+      if (guideEl) guideEl.textContent = text;
+
+      if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-TW';
+      utterance.rate = 1.05;
+      utterance.pitch = 1.15; // 活潑親切的兒童導遊語調
+
+      const avatar = document.getElementById('mascot-avatar');
+      utterance.onstart = () => avatar.classList.add('speaking-ring');
+      utterance.onend = () => avatar.classList.remove('speaking-ring');
+      utterance.onerror = () => avatar.classList.remove('speaking-ring');
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function toggleVoice() {
+      state.voiceEnabled = !state.voiceEnabled;
+      const icon = document.getElementById('voice-icon');
+      const text = document.getElementById('voice-text');
+      const btn = document.getElementById('voice-toggle-btn');
+
+      if (state.voiceEnabled) {
+        icon.textContent = '🔊';
+        text.textContent = '語音導覽：開';
+        btn.className = 'bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition cursor-pointer';
+        speak('語音導覽已經開啟囉！我們繼續探索台南吧！');
+      } else {
+        window.speechSynthesis.cancel();
+        icon.textContent = '🔇';
+        text.textContent = '語音導覽：關';
+        btn.className = 'bg-slate-400 hover:bg-slate-500 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition cursor-pointer';
+      }
+    }
+
+    function repeatCurrentHint() {
+      const msg = state.lastSpokenText || document.getElementById('guide-message').textContent;
+      if (!state.voiceEnabled) {
+        toggleVoice();
+      } else {
+        speak(msg);
+      }
+    }
+
+    // 擲骰子與棋子移動
+    function rollDice() {
+      if (state.isMoving) return;
+      state.isMoving = true;
+
+      const rollBtn = document.getElementById('roll-btn');
+      const diceBox = document.getElementById('dice-box');
+      rollBtn.disabled = true;
+      rollBtn.classList.add('opacity-60', 'cursor-not-allowed');
+      diceBox.classList.add('dice-rolling');
+
+      let rollTicks = 0;
+      const finalDice = Math.floor(Math.random() * 6) + 1;
+
+      const rollAnim = setInterval(() => {
+        const randFace = Math.floor(Math.random() * 6);
+        diceBox.textContent = DICE_FACES[randFace];
+        rollTicks++;
+        if (rollTicks >= 10) {
+          clearInterval(rollAnim);
+          diceBox.classList.remove('dice-rolling');
+          diceBox.textContent = DICE_FACES[finalDice - 1];
+          speak(`擲出了 ${finalDice} 點！前進 ${finalDice} 步！`);
+          moveSteps(finalDice);
+        }
+      }, 65);
+    }
+
+    function moveSteps(stepsRemaining) {
+      if (stepsRemaining <= 0) {
+        state.isMoving = false;
+        const rollBtn = document.getElementById('roll-btn');
+        rollBtn.disabled = false;
+        rollBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+        updateDynamicRadar();
+        openTileChallenge(BOARD_TILES[state.pos], false);
+        return;
+      }
+
+      setTimeout(() => {
+        const prevPos = state.pos;
+        state.pos = (state.pos + 1) % BOARD_TILES.length;
+
+        // 經過起點獎勵（非停在起點時）
+        if (prevPos === 19 && state.pos === 0 && stepsRemaining > 1) {
+          addScore(50);
+          speak('經過台南400起點，獲得 50 分文化積分！');
+        }
+
+        renderBoard();
+        moveSteps(stepsRemaining - 1);
+      }, 240);
+    }
+
+    // 點擊棋盤格子預覽百科
+    function previewTile(tile) {
+      if (state.isMoving) return;
+      openTileChallenge(tile, true);
+    }
+
+    // 開啟景點學習與答題彈窗
+    function openTileChallenge(tile, isPreview) {
+      state.currentTile = tile;
+      state.hintLevel = 0;
+
+      const modal = document.getElementById('quiz-modal');
+      const headerBg = document.getElementById('modal-header-bg');
+      const categoryEl = document.getElementById('modal-category');
+      const emojiEl = document.getElementById('modal-emoji');
+      const titleEl = document.getElementById('modal-title');
+      const storyEl = document.getElementById('modal-story');
+      const quizSec = document.getElementById('quiz-section');
+      const eventSec = document.getElementById('event-section');
+      const feedbackBox = document.getElementById('feedback-box');
+      const closeBtn = document.getElementById('modal-close-btn');
+      const stepHintBox = document.getElementById('step-hint-box');
+
+      feedbackBox.classList.add('hidden');
+      stepHintBox.classList.add('hidden');
+      emojiEl.textContent = tile.emoji;
+      titleEl.textContent = tile.name;
+      storyEl.textContent = tile.story;
+
+      if (tile.type === 'quiz') {
+        const theme = THEMES[tile.theme];
+        headerBg.className = `${theme.color} text-white px-5 py-3.5 flex items-center justify-between`;
+        categoryEl.textContent = isPreview ? `📖 景點預覽｜${theme.name}` : `🎯 挑戰關卡｜${theme.name}`;
+
+        if (isPreview) {
+          quizSec.classList.add('hidden');
+          eventSec.classList.remove('hidden');
+          document.getElementById('event-result-text').textContent = '這是文化小百科預覽模式！擲骰子走到這格就可以進行答題挑戰喔！';
+          closeBtn.classList.remove('hidden');
+          speak(`這裡是${tile.name}。${tile.story}`);
+        } else {
+          quizSec.classList.remove('hidden');
+          eventSec.classList.add('hidden');
+          closeBtn.classList.add('hidden');
+
+          document.getElementById('modal-question').textContent = `問題：${tile.question}`;
+          const optionsContainer = document.getElementById('modal-options');
+          optionsContainer.innerHTML = '';
+
+          const labels = ['A', 'B', 'C'];
+          tile.options.forEach((optText, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn w-full text-left bg-slate-50 hover:bg-amber-50 border-2 border-slate-200 hover:border-amber-400 rounded-2xl px-4 py-3 font-bold text-slate-800 flex items-center gap-3 transition cursor-pointer';
+            btn.innerHTML = `
+              <span class="w-7 h-7 rounded-full bg-amber-400 text-amber-950 font-black flex items-center justify-center shrink-0">${labels[idx]}</span>
+              <span>${optText}</span>
+            `;
+            btn.onclick = () => checkAnswer(idx, btn);
+            optionsContainer.appendChild(btn);
+          });
+
+          speak(`來到${tile.name}！${tile.story} 請聽題目：${tile.question}`);
+        }
+      } else {
+        // 起點或驚喜事件格
+        headerBg.className = tile.type === 'start'
+          ? 'bg-red-500 text-white px-5 py-3.5 flex items-center justify-between'
+          : 'bg-teal-600 text-white px-5 py-3.5 flex items-center justify-between';
+        categoryEl.textContent = tile.type === 'start' ? '🚩 文化起點站' : '✨ 府城驚喜事件';
+
+        quizSec.classList.add('hidden');
+        eventSec.classList.remove('hidden');
+        closeBtn.classList.remove('hidden');
+
+        if (!isPreview) {
+          const bonus = tile.type === 'start' ? 50 : 40;
+          addScore(bonus);
+          document.getElementById('event-result-text').textContent = tile.eventText;
+          speak(`${tile.name}！${tile.eventText}`);
+        } else {
+          document.getElementById('event-result-text').textContent = '這是特殊驚喜格，踩到時可以免費獲得文化積分喔！';
+          speak(`${tile.name}。${tile.story}`);
+        }
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // 漸進式求救小提示
+    function showStepHint() {
+      const tile = state.currentTile;
+      if (!tile || tile.type !== 'quiz') return;
+
+      const box = document.getElementById('step-hint-box');
+      box.classList.remove('hidden');
+
+      const hintText = tile.hints[Math.min(state.hintLevel, tile.hints.length - 1)];
+      box.textContent = hintText;
+      speak(hintText);
+
+      if (state.hintLevel < tile.hints.length - 1) {
+        state.hintLevel++;
+      }
+    }
+
+    // 檢查答案
+    function checkAnswer(selectedIdx, btnEl) {
+      const tile = state.currentTile;
+      const feedbackBox = document.getElementById('feedback-box');
+      const closeBtn = document.getElementById('modal-close-btn');
+      const allBtns = document.querySelectorAll('.option-btn');
+
+      if (selectedIdx === tile.answer) {
+        // 答對了
+        allBtns.forEach(b => b.disabled = true);
+        btnEl.classList.remove('bg-slate-50', 'border-slate-200');
+        btnEl.classList.add('bg-emerald-100', 'border-emerald-500', 'text-emerald-950');
+
+        const theme = THEMES[tile.theme];
+        const isNewBadge = !state.earnedBadges.has(tile.theme);
+        state.earnedBadges.add(tile.theme);
+        state.completedTiles.add(tile.index);
+
+        const earnedPoints = isNewBadge ? 100 : 60;
+        addScore(earnedPoints);
+        renderBadgesBar();
+        renderBoard();
+        updateDynamicRadar();
+
+        feedbackBox.className = 'rounded-2xl p-3 text-sm font-bold bg-emerald-50 border-2 border-emerald-400 text-emerald-900';
+        feedbackBox.innerHTML = isNewBadge
+          ? `🎉 答對了！獲得 <span class="text-red-600">+${earnedPoints} 分</span>，並成功點亮【${theme.icon} ${theme.name}】主題徽章！`
+          : `👏 太棒了！答對獲得 <span class="text-red-600">+${earnedPoints} 分</span>！（此主題徽章已點亮，繼續收集其他主題吧！）`;
+        feedbackBox.classList.remove('hidden');
+        closeBtn.classList.remove('hidden');
+
+        if (isNewBadge) {
+          speak(`太厲害了！答對囉！你成功獲得了${theme.name}徽章，外加一百分！`);
+        } else {
+          speak(`答對囉！你對${tile.name}非常了解呢！獲得六十分！`);
+        }
+      } else {
+        // 答錯了，鼓勵再試一次並自動提示
+        btnEl.disabled = true;
+        btnEl.classList.remove('bg-slate-50', 'border-slate-200');
+        btnEl.classList.add('bg-rose-100', 'border-rose-400', 'text-rose-800', 'opacity-75');
+
+        feedbackBox.className = 'rounded-2xl p-3 text-sm font-bold bg-amber-50 border-2 border-amber-400 text-amber-900';
+        feedbackBox.textContent = '🤔 差一點點喔！看看上方的文化小百科或點「💡 求救小提示」，再選一次吧！';
+        feedbackBox.classList.remove('hidden');
+
+        showStepHint();
+      }
+    }
+
+    function speakModalContent() {
+      const tile = state.currentTile;
+      if (!tile) return;
+      if (tile.type === 'quiz') {
+        speak(`${tile.name}。${tile.story} 題目是：${tile.question}`);
+      } else {
+        speak(`${tile.name}。${tile.story}`);
+      }
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('quiz-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+
+      // 檢查是否集滿 5 大主題徽章
+      if (state.earnedBadges.size === 5 && !state.hasShownVictory) {
+        state.hasShownVictory = true;
+        triggerVictory();
+      } else {
+        const nearestIdx = findNearestUncollectedTileIndex();
+        if (nearestIdx !== -1) {
+          const targetTile = BOARD_TILES[nearestIdx];
+          const stepsAway = (nearestIdx - state.pos + 20) % 20;
+          speak(`下一個新主題徽章在前方 ${stepsAway} 步的${targetTile.name}，快擲骰子前進吧！`);
+        }
+      }
+    }
+
+    function addScore(pts) {
+      state.score += pts;
+      document.getElementById('score-display').textContent = state.score;
+    }
+
+    // 通關慶祝與彩帶特效
+    function triggerVictory() {
+      document.getElementById('final-score').textContent = state.score;
+      const vModal = document.getElementById('victory-modal');
+      vModal.classList.remove('hidden');
+      vModal.classList.add('flex');
+      launchConfetti();
+      speak('恭喜你！集滿了台南五大文化主題徽章，成為最棒的府城小小文化達人！');
+    }
+
+    function closeVictoryModal() {
+      const vModal = document.getElementById('victory-modal');
+      vModal.classList.add('hidden');
+      vModal.classList.remove('flex');
+    }
+
+    function openGuideModal() {
+      const gModal = document.getElementById('guide-modal');
+      gModal.classList.remove('hidden');
+      gModal.classList.add('flex');
+    }
+
+    function closeGuideModal() {
+      const gModal = document.getElementById('guide-modal');
+      gModal.classList.add('hidden');
+      gModal.classList.remove('flex');
+    }
+
+    function resetGame() {
+      state.pos = 0;
+      state.score = 0;
+      state.earnedBadges.clear();
+      state.completedTiles.clear();
+      state.hasShownVictory = false;
+      document.getElementById('score-display').textContent = '0';
+      document.getElementById('dice-box').textContent = '🎲';
+      closeVictoryModal();
+      initGame();
+      speak('新的一局開始囉！快擲骰子展開台南400文化之旅吧！');
+    }
+
+    // 簡易彩帶動畫
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'];
+      const pieces = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: Math.random() * 3 + 2,
+        vx: Math.random() * 2 - 1,
+        rot: Math.random() * 360
+      }));
+
+      let frames = 0;
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.y += p.vy;
+          p.x += p.vx;
+          p.rot += 4;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 220) {
+          requestAnimationFrame(draw);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      draw();
+    }
+
+    // 啟動遊戲
+    window.addEventListener('DOMContentLoaded', initGame);
+  </script>
+</body>
+</html>
